@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: datalakex-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: datalakex_warehouse
+      POSTGRES_USER: datalakex
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "5433:5432"
+    volumes:
+      - datalakex_postgres_data:/var/lib/postgresql/data
+      - ../sql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datalakex -d datalakex_warehouse"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  datalakex_postgres_data:
