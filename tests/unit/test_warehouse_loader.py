@@ -13,6 +13,7 @@ from datalakex.storage.warehouse_loader import (
     _load_dimension_keys,
     _optional_text,
     _read_manifest,
+    _register_batch,
     _required_integer,
     _required_text,
     _to_decimal,
@@ -218,6 +219,63 @@ def test_validate_batch_registration_rejects_unregistered_batch(manifest):
 
     with pytest.raises(ValueError, match="not been registered"):
         _validate_batch_registration(cursor, manifest)
+
+
+def test_register_batch_inserts_and_returns_batch_key(manifest):
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (
+        1,
+        SOURCE_SHA256,
+        "1.0.0",
+        2_684_404,
+        2_684_404,
+        RECONCILED_AT,
+    )
+
+    assert _register_batch(cursor, manifest) == 1
+    assert cursor.execute.call_count == 2
+
+    insert_sql, insert_params = cursor.execute.call_args_list[0].args
+
+    assert "INSERT INTO warehouse.dim_batch" in insert_sql
+    assert "DO NOTHING" in insert_sql
+    assert "DO UPDATE" not in insert_sql
+    assert insert_params == (
+        SOURCE_BATCH_ID,
+        RUN_ID,
+        SOURCE_SHA256,
+        "1.0.0",
+        2_684_404,
+        2_684_404,
+        RECONCILED_AT,
+    )
+
+
+def test_register_batch_rejects_conflicting_existing_metadata(manifest):
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (
+        1,
+        "0" * 64,
+        "1.0.0",
+        2_684_404,
+        2_684_404,
+        RECONCILED_AT,
+    )
+
+    with pytest.raises(ValueError, match="checksum"):
+        _register_batch(cursor, manifest)
+
+    assert cursor.execute.call_count == 2
+
+
+def test_register_batch_rejects_timezone_naive_timestamp(manifest):
+    cursor = MagicMock()
+    manifest["reconciled_at_utc"] = "2026-11-30T06:57:25.372261"
+
+    with pytest.raises(ValueError, match="must include a timezone"):
+        _register_batch(cursor, manifest)
+
+    cursor.execute.assert_not_called()
 
 
 def test_build_fact_row_maps_valid_record(manifest, dimensions, gold_record):

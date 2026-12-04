@@ -38,3 +38,7 @@ logs/
 # Testing and coverage
 .coverage
 htmlcov/
+
+# Airflow local credentials and runtime logs
+infrastructure/airflow/config/simple_auth_manager_passwords.json.generated
+infrastructure/airflow/logs/

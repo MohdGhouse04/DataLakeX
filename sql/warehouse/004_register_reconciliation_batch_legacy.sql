@@ -1,3 +1,15 @@
+-- LEGACY / REFERENCE ONLY
+-- Do not execute this script.
+--
+-- Batch registration is now performed dynamically by:
+-- src/datalakex/storage/warehouse_loader.py
+--
+-- The loader registers batches from their Gold manifests and validates
+-- immutable metadata inside the warehouse loading transaction.
+--
+-- This file is retained only as a historical reference for the initial
+-- PaySim batch registration.
+
 -- DataLakeX: Register a successful Gold reconciliation batch
 
 BEGIN;

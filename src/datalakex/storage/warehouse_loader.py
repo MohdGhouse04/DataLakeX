@@ -228,6 +228,52 @@ def _validate_batch_registration(cursor, manifest: dict) -> int:
     return batch_key
 
 
+def _register_batch(cursor, manifest: dict) -> int:
+    """Register a Gold batch once and verify its immutable metadata."""
+
+    try:
+        reconciled_at = datetime.fromisoformat(
+            manifest["reconciled_at_utc"]
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(
+            "Gold manifest contains an invalid reconciliation timestamp."
+        ) from exc
+
+    if reconciled_at.tzinfo is None or reconciled_at.utcoffset() is None:
+        raise ValueError(
+            "Gold reconciliation timestamp must include a timezone."
+        )
+
+    cursor.execute(
+        """
+        INSERT INTO warehouse.dim_batch (
+            source_batch_id,
+            reconciliation_run_id,
+            source_sha256,
+            reconciliation_rule_version,
+            source_record_count,
+            reconciled_record_count,
+            reconciled_at_utc
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (source_batch_id, reconciliation_run_id)
+        DO NOTHING
+        """,
+        (
+            manifest["source_batch_id"],
+            manifest["run_id"],
+            manifest["source_sha256"],
+            manifest["rule_version"],
+            manifest["total_source_records"],
+            manifest["total_reconciled_records"],
+            reconciled_at,
+        ),
+    )
+
+    return _validate_batch_registration(cursor, manifest)
+
+
 def _build_fact_row(
     record: dict,
     batch_key: int,
@@ -432,7 +478,7 @@ def load_gold_reconciliation(
 
     with create_connection() as connection:
         with connection.cursor() as cursor:
-            batch_key = _validate_batch_registration(cursor, manifest)
+            batch_key = _register_batch(cursor, manifest)
 
             cursor.execute(
                 """
